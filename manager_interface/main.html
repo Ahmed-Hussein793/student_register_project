@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>الرئيسية</title>
+  <style>
+    /* Ensure modal is hidden by default */
+    .btn-show {
+      background: #2e3a59;
+      color: #fff;
+      border: none;
+      padding: 8px 12px;
+      margin: 0 5px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .btn-show:hover {
+      background: #405075;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      background-color: rgba(0, 0, 0, 0.5);
+    }
+    .modal-content {
+      background-color: #fff;
+      margin: 5% auto;
+      padding: 20px;
+      width: 50%;
+    }
+    .close {
+      float: left;
+      font-size: 28px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <!-- Sidebar -->
+      <aside class="sidebar">
+        <ul>
+          <li class="active"><a href="main.html"><i class="bi bi-house-check-fill"></i><span>الرئيسية</span></a></li>
+          <li><a href="dates.html"><i class="bi bi-calendar-event-fill"></i><span>المواعيد</span></a></li>
+          <li><a href="settings.html"><i class="bi bi-gear-fill"></i><span>الإعدادات</span></a></li>
+        </ul>
+      </aside>
+    <!-- Main Content -->
+    <main class="main-content">
+      <div class="content-header">
+        <h2>طلبات التسجيل</h2>
+        <div class="actions">
+          <div class="search-box">
+            <input type="text" placeholder="ابحث عن طالب..." oninput="searchByName()"/>
+            <button><i class="bi bi-search"></i></button>
+          </div>
+          <div class="filters">
+            <select id="status-filter" onchange="filterStudentsByStatus()">
+              <option value="all">جميع الطلبات</option>
+              <option value="pending">بانتظار المراجعة</option>
+              <option value="scheduled">تم تحديد الموعد</option>
+              <option value="rejected">مرفوضة</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="students-table">
+        <table>
+          <thead>
+              <tr>
+                <th>اسم الطالب</th>
+                <th>الصف</th>
+                <th>تاريخ الميلاد</th>
+                <th>الحالة</th>
+                <th>ID</th>
+                <th>الإجراءات</th>
+              </tr>
+          </thead>
+          <tbody>
+            <!-- Dynamic rows will be added here -->
+          </tbody>
+        </table>
+      </div>
+      <!-- Student Info Modal -->
+      <div id="student-info-modal" class="modal">
+        <div class="modal-content">
+          <span class="close" onclick="closeStudentCard()">&times;</span>
+          <h3 style="text-align: center;">معلومات الطالب</h3>
+          <div id="student-info-body" style="padding: 10px; line-height: 2;">
+            <!-- javascript dynamic fill -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Schedule Modal -->
+      <div id="schedule-modal" class="modal">
+        <div class="modal-content">
+          <span class="close">&times;</span>
+          <h3 style="text-align: center;">تحديد موعد المقابلة</h3>
+          <form>
+            <div class="form-group">
+              <label for="student-name">اسم الطالب</label>
+              <input type="text" id="student-name" readonly />
+            </div>
+            <div class="form-group">
+              <label for="student-email">البريد الإلكتروني</label>
+              <input type="email" id="student-email" readonly />
+            </div>
+            <div class="form-group">
+              <label for="ID">الرقم التعريفي (ID)</label>
+              <input type="text" id="ID" readonly />
+            </div>
+            <div class="form-group">
+              <label for="interview-date">تاريخ المقابلة</label>
+              <input type="date" id="interview-date" />
+            </div>
+            <button type="submit" class="btn-confirm">إرسال الموعد</button>
+          </form>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script>
+    // Called on page load to fetch students and display them in the table
+    async function fetchAndDisplayStudents() {
+      try {
+        const response = await fetch('http://localhost:3000/readStudents', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+        });
+
+        if (!response.ok) throw new Error('Failed to fetch student data');
+
+        const students = await response.json();
+        const tableBody = document.querySelector('tbody');
+        tableBody.innerHTML = ''; // Clear table
+
+        students.forEach((student) => {
+          const row = document.createElement('tr');
+
+          const birthDate = new Date(student.birthday).toLocaleDateString('ar-EG');
+
+          row.innerHTML = `
+            <td>${student.name}</td>
+            <td>${translateGrade(student.grade) || '-'}</td>
+            <td>${birthDate}</td>
+            <td>${student.status || 'بانتظار المراجعة'}</td>
+            <td><button class="copyID"><a href="http://localhost:3000/file/${student.ID}" target="_blank">فتح</a></button></td>
+            <td>
+              <button class="btn-show" onclick='showStudentCard(${JSON.stringify(student)})'>عرض</button>
+              <button class="btn-schedule">تحديد موعد</button>
+              <button class="btn-edit" onclick="rejectStudent('${student.ID}')">رفض</button>
+            </td>
+            <td style="display: none">${student.ID}</td>
+            <td style="display: none">${student.email}</td>
+          `;
+          tableBody.appendChild(row);
+        });
+
+        bindScheduleButtons(); // Bind modal triggers to new rows
+      } catch (err) {
+        console.error(err);
+        alert('حدث خطأ أثناء تحميل البيانات');
+      }
+    }
+
+    // Opens modal with student data
+    function bindScheduleButtons() {
+      const modal = document.getElementById('schedule-modal');
+      const nameInput = document.getElementById('student-name');
+      const emailInput = document.getElementById('student-email');
+      const ID = document.getElementById('ID');
+      const scheduleButtons = document.querySelectorAll('.btn-schedule');
+      scheduleButtons.forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const row = e.target.closest('tr');
+          nameInput.value = row.cells[0].textContent;
+          emailInput.value = row.cells[7].textContent;
+          ID.value = row.cells[6].textContent;
+
+          modal.style.display = 'block';
+        });
+      });
+    }
+    function showStudentCard(student) {
+      const modal = document.getElementById('student-info-modal');
+      const body = document.getElementById('student-info-body');
+
+      const birthDate = new Date(student.birthday).toLocaleDateString('ar-EG');
+
+      body.innerHTML = `
+        <strong>الاسم:</strong> ${student.name}<br>
+        <strong>الصف:</strong> ${translateGrade(student.grade)}<br>
+        <strong>تاريخ الميلاد:</strong> ${birthDate}<br>
+        <strong>رقم الهاتف:</strong> ${student.telephone}<br>
+        <strong>البريد الإلكتروني:</strong> ${student.email}
+      `;
+
+      modal.style.display = 'block';
+    }
+
+    function closeStudentCard() {
+      document.getElementById('student-info-modal').style.display = 'none';
+    }
+
+    // Reject Students 
+    async function rejectStudent(id) {
+      const response = await fetch('http://localhost:3000/rejectStudent', {
+        method: 'POST', 
+        credentials: "include",
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ id })
+      })
+      const data = await response.json();
+      alert(data.message)
+    }
+    // Closes modal on × or outside click
+    function setupModalClose() {
+      const modal = document.getElementById('schedule-modal');
+      const closeBtn = modal.querySelector('.close');
+
+      closeBtn.addEventListener('click', () => {
+        modal.style.display = 'none';
+      });
+
+      window.addEventListener('click', (e) => {
+        if (e.target === modal) {
+          modal.style.display = 'none';
+        }
+      });
+    }
+    // Search and filters 
+    function filterStudentsByStatus() {
+      const selectedStatus = document.getElementById("status-filter").value;
+      const rows = document.querySelectorAll("tbody tr");
+
+      rows.forEach(row => {
+        const status = row.cells[3].textContent.trim();
+
+        if (
+          selectedStatus === "all" ||
+          (selectedStatus === "pending" && status.includes("waiting")) ||
+          (selectedStatus === "scheduled" && status.includes("reviewed")) ||
+          (selectedStatus === "rejected" && status.includes("rejected"))
+        ) {
+          row.style.display = "";
+        } else {
+          row.style.display = "none";
+        }
+      });
+    }
+
+    function searchByName() {
+      const searchValue = document.querySelector('.search-box input').value.trim().toLowerCase();
+      const rows = document.querySelectorAll("tbody tr");
+
+      rows.forEach(row => {
+        const studentName = row.cells[0].textContent.trim().toLowerCase();
+        if (studentName.includes(searchValue)) {
+          row.style.display = "";
+        } else {
+          row.style.display = "none";
+        }
+      });
+    }
+
+    // Submits interview form data
+    function setupFormSubmission() {
+      const form = document.querySelector('#schedule-modal form');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const studentName = document.getElementById('student-name').value;
+        const studentEmail = document.getElementById('student-email').value;
+        const intDate = document.getElementById('interview-date').value;
+        const ID = document.getElementById('ID').value
+        try {
+          const res = await fetch('http://localhost:3000/SetInterview', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ studentName, studentEmail, intDate, ID}),
+            credentials: "include"
+          });
+
+          if (res.ok) {
+            alert('تم إرسال الموعد بنجاح');
+            document.getElementById('schedule-modal').style.display = 'none';
+          } else {
+            alert('فشل في إرسال الموعد');
+          }
+        } catch (err) {
+          console.error(err);
+          alert('حدث خطأ أثناء الاتصال بالخادم');
+        }
+      });
+    }
+    function translateGrade(grade) {
+      const translations = {
+        '1st primary': 'الأول الابتدائي',
+        '2nd primary': 'الثاني الابتدائي',
+        '3rd primary': 'الثالث الابتدائي',
+        '4th primary': 'الرابع الابتدائي',
+        '5th primary': 'الخامس الابتدائي',
+        '6th primary': 'السادس الابتدائي',
+
+        '1st secondary': 'الأول المتوسط',
+        '2nd secondary': 'الثاني المتوسط',
+        '3rd secondary': 'الثالث المتوسط',
+
+        '4th preparotry': 'الرابع الإعدادي',
+        '5th preparatory': 'الخامس الإعدادي',
+        '6th preparatory': 'السادس الإعدادي',
+      };
+
+      return translations[grade] || grade;
+    }
+
+    // Initialize all logic on DOM ready
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchAndDisplayStudents();
+      setupModalClose();
+      setupFormSubmission();
+    });
+  </script>
+</body>
+</html>

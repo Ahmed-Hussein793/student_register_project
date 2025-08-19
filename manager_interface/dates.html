@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>الرئيسية</title>
+  <style>
+    /* Ensure modal is hidden by default */
+    .btn-show {
+      background: #2e3a59;
+      color: #fff;
+      border: none;
+      padding: 8px 12px;
+      margin: 0 5px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .btn-show:hover {
+      background: #405075;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      background-color: rgba(0, 0, 0, 0.5);
+    }
+    .modal-content {
+      background-color: #fff;
+      margin: 5% auto;
+      padding: 20px;
+      width: 50%;
+    }
+    .close {
+      float: left;
+      font-size: 28px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <!-- Sidebar -->
+      <aside class="sidebar">
+        <ul>
+          <li><a href="main.html"><i class="bi bi-house-check-fill"></i><span>الرئيسية</span></a></li>
+          <li class="active"><a href="dates.html"><i class="bi bi-calendar-event-fill"></i><span>المواعيد</span></a></li>
+          <li><a href="settings.html"><i class="bi bi-gear-fill"></i><span>الإعدادات</span></a></li>
+        </ul>
+      </aside>
+    <!-- Main Content -->
+    <main class="main-content">
+      <div class="content-header">
+        <h2>طلبات التسجيل</h2>
+        <div class="actions">
+          <div class="search-box">
+            <input type="text" placeholder="ابحث عن طالب..." oninput="searchByName()"/>
+            <button><i class="bi bi-search"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="students-table">
+        <table>
+          <thead>
+              <tr>
+                <th colspan="2">اسم الطالب</th>
+                <th colspan="2">الصف</th>
+                <th colspan="2">موعد المقابلة</th>
+              </tr>
+          </thead>
+          <tbody>
+            <!-- Dynamic rows will be added here -->
+          </tbody>
+        </table>
+      </div>
+      <!-- Student Info Modal -->
+      <div id="student-info-modal" class="modal">
+        <div class="modal-content">
+          <span class="close" onclick="closeStudentCard()">&times;</span>
+          <h3 style="text-align: center;">معلومات الطالب</h3>
+          <div id="student-info-body" style="padding: 10px; line-height: 2;">
+            <!-- javascript dynamic fill -->
+          </div>
+        </div>
+    </div>
+    </main>
+  </div>
+
+  <script>
+    // Called on page load to fetch students and display them in the table
+    async function fetchAndDisplayStudents() {
+      try {
+        const response = await fetch('http://localhost:3000/readStudents', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+        });
+
+        if (!response.ok) throw new Error('Failed to fetch student data');
+
+        const students = await response.json();
+        const tableBody = document.querySelector('tbody');
+        tableBody.innerHTML = ''; // Clear table
+
+        students.forEach((student) => {
+          const row = document.createElement('tr');
+          const interview = new Date(student.interview).toLocaleDateString('ar-EG')
+          console.log(student.interview)
+          const birthDate = new Date(student.birthday).toLocaleDateString('ar-EG');
+
+          row.innerHTML = `
+            <td colspan="2">${student.name}</td>
+            <td colspan="2">${translateGrade(student.grade) || '-'}</td>
+            <td colspan="2">${interview}</td>
+            <td style="display: none">${student.status}</td>
+          `;
+          tableBody.appendChild(row);
+          filterStudentsByStatus();
+
+        });
+
+      } catch (err) {
+        console.error(err);
+        alert('حدث خطأ أثناء تحميل البيانات');
+      }
+    }
+    function translateGrade(grade) {
+      const translations = {
+        '1st primary': 'الأول الابتدائي',
+        '2nd primary': 'الثاني الابتدائي',
+        '3rd primary': 'الثالث الابتدائي',
+        '4th primary': 'الرابع الابتدائي',
+        '5th primary': 'الخامس الابتدائي',
+        '6th primary': 'السادس الابتدائي',
+
+        '1st secondary': 'الأول المتوسط',
+        '2nd secondary': 'الثاني المتوسط',
+        '3rd secondary': 'الثالث المتوسط',
+
+        '4th preparotry': 'الرابع الإعدادي',
+        '5th preparatory': 'الخامس الإعدادي',
+        '6th preparatory': 'السادس الإعدادي',
+      };
+
+      return translations[grade] || grade;
+    }
+
+    // search function
+    function searchByName() {
+      const searchValue = document.querySelector('.search-box input').value.trim().toLowerCase();
+      const rows = document.querySelectorAll("tbody tr");
+
+      rows.forEach(row => {
+        const studentName = row.cells[0].textContent.trim().toLowerCase();
+        if (studentName.includes(searchValue)) {
+          row.style.display = "";
+        } else {
+          row.style.display = "none";
+        }
+      });
+    }
+    function filterStudentsByStatus() {
+      const rows = document.querySelectorAll("tbody tr");
+
+      rows.forEach(row => {
+        const status = row.cells[3].textContent.trim();
+
+        if (status.includes("reviewed") ) {
+          row.style.display = "";
+        } else {
+          row.style.display = "none";
+        }
+      });
+    }
+    // Initialize all logic on DOM ready
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchAndDisplayStudents();
+    });
+  </script>
+</body>
+</html>

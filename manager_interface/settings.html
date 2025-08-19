@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="./styles.css">
+    <title>الاعدادات</title>
+</head>
+<body>
+    <div class="dashboard">
+  <!-- الشريط الجانبي -->
+  <aside class="sidebar">
+        <ul>
+          <li><a href="main.html"><i class="bi bi-house-check-fill"></i><span>الرئيسية</span></a></li>
+          <li><a href="dates.html"><i class="bi bi-calendar-event-fill"></i><span>المواعيد</span></a></li>
+          <li class="active"><a href="settings.html"><i class="bi bi-gear-fill"></i><span>الإعدادات</span></a></li>
+        </ul>
+  </aside>
+
+  <!-- المحتوى الرئيسي -->
+  <main class="main-content">
+  <h2 style="text-align: center;">الاعدادات</h2>
+
+  <h3>اضافة مستخدم</h3>
+  <form id="createUser">
+  <input type="text" id="username" placeholder="اسم المستخدم">
+  <select id="role">
+    <option value="admin">مشرف</option>
+    <option value="user">مستخدم</option>
+  </select>
+  <input type="text" id="name" placeholder="الاسم">
+  <input type="text" id="password" placeholder="كلمة المرور">
+  <button type="submit" class="submitButton">اضافة</button>
+</form>
+
+  <h3>تحديث بيانات المستخدم</h3>
+  
+  <!-- Edit User Modal -->
+<div id="editUserModal" class="modal" style="display: none;">
+  <div class="modal-content">
+    <span id="closeModal" class="close">&times;</span>
+    <h3>Edit User</h3>
+    <form id="editUserForm">
+      <input type="text" id="editUsername" placeholder="Username">
+      <select id="editRole">
+        <option value="admin">Admin</option>
+        <option value="user">User</option>
+      </select>
+      <input type="text" id="editName" placeholder="Name">
+      <input type="text" id="editPassword" placeholder="New Password (optional)">
+      <button type="submit" class="submitButton">Update</button>
+      <button type="button" id="deleteUserBtn" class="submitButton" style="background-color: #e74c3c;">Delete</button>
+    </form>
+  </div>
+</div>
+
+  <div id="users" class="users-list">
+    <!-- سيتم إدراج المستخدمين هنا تلقائيًا -->
+  </div>
+</main>
+
+<script>
+  async function createUser(data) {
+    const response = await fetch('http://localhost:3000/createUser', {
+      method: 'POST',
+      credentials: "include",
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    const responseData = await response.json()
+    if (responseData.redirect) {
+      window.location.href = responseData.redirect;
+      return;
+    }
+    alert(responseData.message)
+  }
+  const form = document.getElementById('createUser');
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+
+    const username = document.getElementById('username').value.trim();
+    const name = document.getElementById('name').value.trim();
+    const password = document.getElementById('password').value.trim();
+    const role = document.getElementById('role').value;
+
+    // Check username length
+    if (username.length > 10) {
+      alert("يجب أن يكون اسم المستخدم مكون من 10 أحرف أو أقل.");
+      return;
+    }
+
+    // Check name length
+    if (name.length > 25) {
+      alert("يجب أن يكون الاسم مكون من 25 حرفًا أو أقل.");
+      return;
+    }
+
+    // TODO: Send data to the server here after validation
+    const data = {
+      username,
+      name,
+      password,
+      role
+    }
+    createUser(data)   
+  });
+
+  // Fetch users from the server
+  async function getUsers() {
+    const response = await fetch('http://localhost:3000/readUsers', {
+      method: 'POST',
+      credentials: "include",
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+    const data = await response.json();
+    if (data.redirect) {
+      window.location.href = data.redirect;
+      return;
+    }
+    showUser(data);
+  }
+
+  // Display user list and attach modal trigger
+  function showUser(data) {
+    const container = document.getElementById('users');
+    container.innerHTML = ''; // Clear previous content
+
+    data.forEach(obj => {
+      const div = document.createElement('div');
+      div.classList.add('user-item');
+      div.setAttribute('data-username', obj.username);
+      div.setAttribute('data-id', obj.id);
+      div.setAttribute('data-name', obj.name);
+      div.setAttribute('data-role', obj.role);
+
+      div.innerHTML = `
+        <p><strong>اسم المستخدم:</strong> ${obj.username}</p>
+        <p><strong>الاسم:</strong> ${obj.name}</p>
+      `;
+
+      // On click: open modal with user data
+      div.addEventListener('click', () => openEditUserModal(obj));
+      container.appendChild(div);
+    });
+  }
+
+  // Store current user ID for edit/delete operations
+  let currentEditUserId = null;
+
+  // Open modal and fill form with user data
+  function openEditUserModal(user) {
+    currentEditUserId = user.id;
+    document.getElementById('editUsername').value = user.username;
+    document.getElementById('editName').value = user.name;
+    document.getElementById('editRole').value = user.role;
+    document.getElementById('editPassword').value = "";
+
+    document.getElementById('editUserModal').style.display = 'flex';
+  }
+
+  // Close modal
+  document.getElementById('closeModal').onclick = () => {
+    document.getElementById('editUserModal').style.display = 'none';
+  };
+
+  // Submit updated user info
+  document.getElementById('editUserForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+
+    const username = document.getElementById('editUsername').value.trim();
+    const name = document.getElementById('editName').value.trim();
+    const role = document.getElementById('editRole').value;
+    const password = document.getElementById('editPassword').value.trim();
+
+    if (username.length > 10) {
+      alert("يجب أن يكون اسم المستخدم مكون من 10 أحرف أو أقل.");
+      return;
+    }
+
+    if (name.length > 25) {
+      alert("يجب أن يكون الاسم مكون من 25 حرفًا أو أقل.");
+      return;
+    }
+
+    const updatedUser = {
+      id: currentEditUserId,
+      username,
+      name,
+      role,
+      password
+    };
+
+    const res = await fetch('http://localhost:3000/updateUser', {
+      method: 'POST',
+      credentials: "include",
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedUser)
+    });
+    const data = res.json();
+    if (data.redirect) {
+      window.location.href = data.redirect;
+      return;
+    }
+    if (res.ok) {
+      alert('تم تحديث المستخدم بنجاح.');
+      document.getElementById('editUserModal').style.display = 'none';
+      getUsers();
+    } else {
+      alert('فشل في تحديث المستخدم.');
+    }
+  });
+
+  // Delete user request
+  document.getElementById('deleteUserBtn').addEventListener('click', async () => {
+    if (!confirm('هل أنت متأكد أنك تريد حذف هذا المستخدم؟')) return;
+
+    const res = await fetch('http://localhost:3000/deleteUser', {
+      method: 'POST',
+      credentials: "include",
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: currentEditUserId })
+    });
+    const data = res.json()
+    if (data.redirect) {
+      window.location.href = data.redirect;
+      return;
+    }
+    if (res.ok) {
+      alert('تم حذف المستخدم.');
+      document.getElementById('editUserModal').style.display = 'none';
+      getUsers();
+    } else {
+      alert('فشل في حذف المستخدم.');
+    }
+  });
+
+  // Load users on page load
+  getUsers();
+</script>
+
+
+</body>
+</html>
